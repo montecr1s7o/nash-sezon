@@ -135,8 +135,10 @@ async function supabaseApi() {
       });
       return map;
     },
-    async resetSeason() {
+    async resetSeason(paths) {
       ok(await sb.rpc('reset_season'));
+      // фото прибираємо після записів; якщо не вийшло, записи вже очищено, а файли просто залишаться в сховищі
+      if (paths && paths.length) await sb.storage.from('photos').remove(paths);
     },
     subscribe(cb) {
       sb.channel('all').on('postgres_changes', { event: '*', schema: 'public' }, cb).subscribe();

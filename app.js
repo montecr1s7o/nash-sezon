@@ -7,7 +7,7 @@ let api = null;
 let D = null; // дані з бази
 let me = null; // { id, role }
 let partner = null;
-const S = { route: 'today', sheet: null, wishTab: 'partner', finalIdx: 0, urls: {}, err: '', editChoice: false, editGift: null, confirmReset: false, authed: false, loginErr: '' };
+const S = { note: '', route: 'today', sheet: null, wishTab: 'partner', finalIdx: 0, urls: {}, err: '', editChoice: false, editGift: null, confirmReset: false, authed: false, loginErr: '' };
 
 /* ---------- дрібні помічники ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -394,8 +394,8 @@ function giftForm(huntId) {
   const g = giftOf(huntId, me.id) || {};
   return `<section class="card">
     <h2>Що тобі подарували?</h2>
-    <label class="lbl" for="gift-title">Твій сюрприз</label>
-    <input class="input" id="gift-title" type="text" maxlength="120" placeholder="Напиши, що це було" value="${esc(g.title || '')}">
+    <label class="lbl" for="gift-title-${huntId}">Твій сюрприз</label>
+    <input class="input" id="gift-title-${huntId}" type="text" maxlength="120" placeholder="Напиши, що це було" value="${esc(g.title || '')}">
     ${img(g.photo_path, 'Фото сюрпризу', 'photo')}
     ${fileBtn('gift', huntId, g.photo_path ? 'Замінити фото сюрпризу' : 'Додати фото сюрпризу', 'outline-green')}
     <div class="sub">${partner ? esc(CONFIG.names[partner.role]) : 'Партнер'} записує свій сюрприз у себе. Обидва потраплять у спогади.</div>
@@ -673,7 +673,7 @@ function screenSettings() {
         <div class="sep sub">Очищення прибирає план дня, вечори та полювання в обох. Банк ідей, вішлісти й нагороди залишаються.</div>
         ${
           S.confirmReset
-            ? `<button class="btn red" data-act="reset-yes">Так, очистити все</button><button class="btn outline-green" data-act="reset-no">Не чіпати</button>`
+            ? `<div class="strong">Точно очистити? Це не можна скасувати.</div><button class="btn red" data-act="reset-yes">Так, очистити все</button><button class="btn outline-green" data-act="reset-no">Не чіпати</button>`
             : `<button class="btn outline-red" data-act="reset-ask">Очистити записи сезону</button>`
         }</section>`
         : ''
@@ -702,7 +702,7 @@ function restoreInputs(k) {
   }
 }
 let lastView = '';
-function render(fresh) {
+function render() {
   let html;
   let view;
   if (!S.authed) {
@@ -721,14 +721,12 @@ function render(fresh) {
     view = S.route;
     html = { today: screenToday, evening: screenEvening, hunt: screenHunt, tree: screenTree, wish: screenWish, final: screenFinal, settings: screenSettings }[S.route]();
   }
-  const same = view === lastView && !fresh;
+  const same = view === lastView;
   const keep = same ? keepInputs() : null;
   const y = window.scrollY;
-  $app.innerHTML = html + (S.err ? `<div class="toast" role="alert">${esc(S.err)}</div>` : '');
-  if (keep) {
-    restoreInputs(keep);
-    window.scrollTo(0, y);
-  } else window.scrollTo(0, 0);
+  $app.innerHTML = html + (S.err ? `<div class="toast" role="alert">${esc(S.err)}</div>` : S.note ? `<div class="toast ok" role="status">${esc(S.note)}</div>` : '');
+  if (keep) restoreInputs(keep);
+  window.scrollTo(0, same ? y : 0);
   lastView = view;
 }
 function fail(e) {
@@ -740,6 +738,14 @@ function fail(e) {
     S.err = '';
     render();
   }, 4000);
+}
+function notify(text) {
+  S.note = text;
+  clearTimeout(notify.t);
+  notify.t = setTimeout(() => {
+    S.note = '';
+    render();
+  }, 3000);
 }
 let loading = null;
 async function refresh() {
@@ -798,7 +804,7 @@ async function onFile(input) {
       await api.setEveningPhoto(input.dataset.id, path);
     } else {
       const id = Number(input.dataset.id);
-      const el = document.getElementById('gift-title');
+      const el = document.getElementById('gift-title-' + id);
       const path = await api.uploadPhoto(blob, `gift-${id}-${me.role}`);
       await api.saveGift(id, { photo_path: path, title: el ? el.value.trim() || null : (giftOf(id, me.id) || {}).title || null });
     }
@@ -816,11 +822,11 @@ const val = (id) => {
 const actions = {
   'open-ideas': () => {
     S.sheet = 'ideas';
-    render(true);
+    render();
   },
   'close-sheet': () => {
     S.sheet = null;
-    render(true);
+    render();
   },
   'add-idea': async () => {
     const t = val('new-idea');
@@ -853,7 +859,7 @@ const actions = {
   },
   'edit-choice': () => {
     S.editChoice = true;
-    render(true);
+    render();
   },
   reveal: () => api.reveal(today()),
   rate: (d) => api.rate(today(), { [d.kind]: Number(d.n) }),
@@ -863,21 +869,21 @@ const actions = {
   'hunt-cancel': (d) => api.cancelHunt(Number(d.id)),
   'hunt-done': async (d) => {
     const id = Number(d.id);
-    const title = val('gift-title');
+    const title = val('gift-title-' + id);
     if (title) await api.saveGift(id, { title });
     await api.setHuntState(id, 'done');
   },
   'edit-gift': (d) => {
     S.editGift = Number(d.id);
-    render(true);
+    render();
   },
   'save-gift': async (d) => {
-    await api.saveGift(Number(d.id), { title: val('gift-title') || null });
+    await api.saveGift(Number(d.id), { title: val('gift-title-' + d.id) || null });
     S.editGift = null;
   },
   'wish-tab': (d) => {
     S.wishTab = d.tab;
-    render(true);
+    render();
   },
   'add-wish': async () => {
     const t = val('wish-title');
@@ -891,42 +897,49 @@ const actions = {
   unclaim: (d) => api.unclaimWish(d.id),
   'final-prev': () => {
     S.finalIdx = Math.max(0, S.finalIdx - 1);
-    render(true);
+    render();
   },
   'final-next': () => {
     S.finalIdx = S.finalIdx >= 7 ? 0 : S.finalIdx + 1;
-    render(true);
+    render();
   },
   'save-rewards': async () => {
     for (const t of TH) {
       const v = val('rw-' + t);
       if (v) await api.saveReward(t, v);
     }
+    notify('Нагороди збережено');
   },
   'save-test-day': () => {
     ls.set('ns-test-day', val('test-day'));
-    render(true);
+    render();
   },
   'clear-test-day': () => {
     ls.set('ns-test-day', '');
-    render(true);
+    const el = document.getElementById('test-day');
+    if (el) el.value = '';
+    render();
   },
   'reset-ask': () => {
     S.confirmReset = true;
-    render(true);
+    render();
   },
   'reset-no': () => {
     S.confirmReset = false;
-    render(true);
+    render();
   },
   'reset-yes': async () => {
-    await api.resetSeason();
+    const paths = [];
+    D.evenings.forEach((e) => e.photo_path && paths.push(e.photo_path));
+    D.gifts.forEach((g) => g.photo_path && paths.push(g.photo_path));
+    await api.resetSeason(paths);
     S.confirmReset = false;
+    notify('Записи сезону очищено');
   },
   'claim-role': (d) => api.claimRole(d.role),
   'invite-ok': () => {
     ls.set('ns-invited', '1');
-    render(true);
+    render();
   },
   'sign-out': async () => {
     await api.signOut();
@@ -934,7 +947,7 @@ const actions = {
     D = null;
     me = null;
     location.hash = '#today';
-    render(true);
+    render();
   },
 };
 const LOCAL = new Set(['open-ideas', 'close-sheet', 'edit-choice', 'edit-gift', 'wish-tab', 'final-prev', 'final-next', 'save-test-day', 'clear-test-day', 'reset-ask', 'reset-no', 'invite-ok', 'sign-out']);
@@ -973,7 +986,7 @@ $app.addEventListener('submit', async (e) => {
   try {
     await api.signIn(val('email'), document.getElementById('password').value);
     S.authed = true;
-    render(true);
+    render();
     await refresh();
   } catch (err) {
     S.loginErr = 'Не вдалося увійти. Перевір пошту й пароль.';
@@ -989,7 +1002,7 @@ function onHash() {
   S.editGift = null;
   S.confirmReset = false;
   if (r !== 'final') S.finalIdx = 0;
-  render(true);
+  render();
 }
 window.addEventListener('hashchange', onHash);
 document.addEventListener('visibilitychange', () => {
@@ -1003,7 +1016,7 @@ document.addEventListener('visibilitychange', () => {
     S.authed = !!u;
     const r = location.hash.replace('#', '');
     S.route = ROUTES.includes(r) ? r : 'today';
-    render(true);
+    render();
     if (u) {
       await refresh();
       api.subscribe(softRefresh);
