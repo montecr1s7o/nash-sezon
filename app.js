@@ -239,12 +239,14 @@ function beforeCard() {
     <div class="hand gold big">${n}</div>
     <div class="strong">${n === 1 ? 'день' : n < 5 ? 'дні' : 'днів'} до початку сезону</div>
     <div class="muted">Сезон триває з ${fmt(CONFIG.seasonStart)} до ${fmt(CONFIG.seasonEnd)}. Поки що можна наповнити банк ідей і вішліст.</div>
+    ${dogLine(LIPA, 'Ліпа рахує дні й уже обрала місце на дивані')}
   </section>`;
 }
 function afterCard() {
   return `<section class="card dark center">
     <div class="hand gold mid">Сезон завершено</div>
     <div class="muted">Усе, що ви зробили разом, зібрано в підсумках.</div>
+    ${dogLine(LIPA, 'Ліпа зберегла всі спогади')}
     <a href="#final" class="btn gold">Наш сезон</a>
   </section>`;
 }
@@ -504,6 +506,7 @@ function screenTree() {
     <div class="score-wide"><div class="score-line"><span class="num">${tot}</span><span class="muted">балів разом · прикрас на ялинці: ${Math.min(thingsDone(), spots().length)}</span></div>
       <div class="bar"><div style="width:${Math.min(100, Math.round((tot / TH[TH.length - 1]) * 100))}%"></div></div></div>
     <div class="rws">${rewardTiles(tot)}</div>
+    ${dogLine(LIPA, tot >= TH[TH.length - 1] ? 'Ліпа роздала всі нагороди' : 'Ліпа стереже нагороди до слушної миті')}
     <section class="card"><h2>Що вже зробили</h2>
       <div class="lines">${
         f.length
@@ -550,7 +553,7 @@ function screenWish() {
         : ''
     }
     ${card}
-    <div class="dogline"><div class="pair">${dog(NORA, 40, '')}${dog(LIPA, 40, '', 'overlap2')}</div><div>Нора й Ліпа нікому не розкажуть, хто що обрав</div></div>
+    ${dogLine(LIPA, 'Ліпа береже секрети й нікому не розкаже, хто що обрав')}
   </div>${nav('wish')}`;
 }
 
@@ -599,7 +602,7 @@ function screenFinal() {
   const b = st.busiest;
   const cards = [
     `<div class="kicker">${fmt(CONFIG.seasonStart)} – ${fmt(CONFIG.seasonEnd)}</div><div class="hand cover">Наш сезон</div><div class="lead">${DAYS} днів, які ми провели разом</div><div class="pair gap">${dog(NORA, 76, 'Нора')}${dog(LIPA, 76, 'Ліпа', 'overlap')}</div><div class="muted">${CONFIG.names.krysolda} та ${CONFIG.names.krys}</div>`,
-    `<div class="kicker">Вечори</div><div class="hand giant">${st.evenings}</div><div class="lead">${plural(st.evenings, 'вечір', 'вечори', 'вечорів')} кіно та вечері</div><div class="muted">Фільми й вечері ми обирали по черзі</div>`,
+    `<div class="kicker">Вечори</div><div class="hand giant">${st.evenings}</div><div class="lead">${plural(st.evenings, 'вечір', 'вечори', 'вечорів')} кіно та вечері</div><div class="muted">Фільми й вечері ми обирали по черзі</div><div class="dogline">${dog(LIPA, 48, '')}<div>Ліпа дивилася кожен фільм разом із нами</div></div>`,
     `<div class="kicker">Найкраще за сезон</div><div><div class="muted strong">Фільм сезону</div><div class="hand pick green">${st.film ? esc(st.film.t) : 'ще попереду'}</div><div class="muted">${st.film ? rate(st.film) : ''}</div></div>
      <div class="sep"><div class="muted strong">Вечеря сезону</div><div class="hand pick redtx">${st.dinner ? esc(st.dinner.t) : 'ще попереду'}</div><div class="muted">${st.dinner ? rate(st.dinner) : ''}</div></div>`,
     `<div class="kicker">План дня</div><div class="hand giant">${st.items}</div><div class="lead">${plural(st.items, 'справа', 'справи', 'справ')} із плану дня</div>${st.top ? `<div class="dogline">${dog(NORA, 48, '')}<div>Найчастіше: ${esc(st.top.title)}, ${st.top.n} ${plural(st.top.n, 'раз', 'рази', 'разів')}</div></div>` : ''}`,
