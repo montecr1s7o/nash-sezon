@@ -1,7 +1,7 @@
 // Шар даних. Дві реалізації з однаковим набором функцій:
 //  - supabaseApi: справжня база з входом за паролем;
 //  - demoApi: демо без входу (?demo=krys або ?demo=krysolda), дані лежать у цьому браузері.
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=5';
 
 const demoRole = new URLSearchParams(location.search).get('demo');
 export const isDemo = demoRole === 'krys' || demoRole === 'krysolda';
@@ -140,6 +140,14 @@ async function supabaseApi() {
       // фото прибираємо після записів; якщо не вийшло, записи вже очищено, а файли просто залишаться в сховищі
       if (paths && paths.length) await sb.storage.from('photos').remove(paths);
     },
+    async removePhotos(paths) {
+      if (paths.length) await sb.storage.from('photos').remove(paths);
+    },
+    onSignedOut(cb) {
+      sb.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') cb();
+      });
+    },
     subscribe(cb) {
       sb.channel('all').on('postgres_changes', { event: '*', schema: 'public' }, cb).subscribe();
     },
@@ -265,6 +273,8 @@ function demoApi(role) {
         d.gifts = [];
         d.photos = {};
       }),
+    removePhotos: (paths) => mut((d) => paths.forEach((p) => delete d.photos[p])),
+    onSignedOut() {},
     subscribe(cb) {
       window.addEventListener('storage', (e) => {
         if (e.key === KEY) cb();

@@ -1,13 +1,14 @@
-import { CONFIG } from './config.js';
-import { createApi, isDemo } from './api.js';
-import { NORA, LIPA, dog } from './assets.js';
+import { CONFIG } from './config.js?v=5';
+import { createApi, isDemo } from './api.js?v=5';
+import { NORA, LIPA, dog } from './assets.js?v=5';
 
 const $app = document.getElementById('app');
 let api = null;
 let D = null; // дані з бази
 let me = null; // { id, role }
 let partner = null;
-const S = { note: '', route: 'today', sheet: null, wishTab: 'partner', finalIdx: 0, urls: {}, err: '', editChoice: false, editGift: null, confirmReset: false, authed: false, loginErr: '' };
+let BAR = '#12352a';
+const S = { stale: false, loadErr: false, urlAt: {}, note: '', route: 'today', sheet: null, wishTab: 'partner', finalIdx: 0, urls: {}, err: '', editChoice: false, editGift: null, confirmReset: false, authed: false, loginErr: '' };
 
 /* ---------- дрібні помічники ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,6 +48,21 @@ const phase = () => {
   return t < CONFIG.seasonStart ? 'before' : t > CONFIG.seasonEnd ? 'after' : 'season';
 };
 const finalOpen = () => today() >= CONFIG.seasonEnd;
+const addDays = (s, n) => {
+  const d = parse(s);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+};
+const inSeason = (day) => day >= CONFIG.seasonStart && day <= CONFIG.seasonEnd;
+// Після півночі вечір ще належить учорашньому дню: до п’ятої ранку, доки вчорашній вечір не завершено.
+function eveningDay() {
+  const t = today();
+  if (testDay() || new Date().getHours() >= 5) return t;
+  const y = addDays(t, -1);
+  if (!inSeason(y)) return t;
+  const ev = D ? D.evenings.find((e) => e.day === y) : null;
+  return ev && ev.finished ? t : y;
+}
 const P = CONFIG.points;
 const TH = CONFIG.thresholds;
 const MAXH = CONFIG.maxHunts;
@@ -88,6 +104,7 @@ const thingsDone = () => doneItems().length + finishedEvenings().length + doneHu
 const choiceOf = (day, kind) => D.choices.find((c) => c.day === day && c.kind === kind) || null;
 const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
 const ratingAvg = (day, kind) => avg(D.ratings.filter((r) => r.day === day && r[kind]).map((r) => r[kind]));
+const mark = (x) => x.toFixed(1).replace('.0', '').replace('.', ',');
 const photo = (path) => (path && S.urls[path] ? S.urls[path] : '');
 
 function evInfo(day) {
@@ -212,9 +229,10 @@ function screenToday() {
   const tot = total();
   const kicker = ph === 'season' ? `${fmt(t)} · день ${dayNo(t)} з ${DAYS}` : ph === 'before' ? `${fmt(t)} · до сезону ${diffDays(CONFIG.seasonStart, t)} дн.` : `${fmt(t)} · сезон завершено`;
   let body = '';
+  const ed = eveningDay();
   if (ph === 'before') body = beforeCard() + ideasCard();
-  else if (ph === 'after') body = afterCard();
-  else body = planCard(t) + eveningCard(t);
+  else if (ph === 'after') body = afterCard() + (inSeason(ed) ? eveningCard(ed) : '');
+  else body = planCard(t) + (inSeason(ed) ? eveningCard(ed) : '');
   return `<div class="content">
     <header class="head">
       <div>
@@ -237,7 +255,7 @@ function beforeCard() {
   const n = diffDays(CONFIG.seasonStart, today());
   return `<section class="card dark center">
     <div class="hand gold big">${n}</div>
-    <div class="strong">${n === 1 ? 'день' : n < 5 ? 'дні' : 'днів'} до початку сезону</div>
+    <div class="strong">${plural(n, 'день', 'дні', 'днів')} до початку сезону</div>
     <div class="muted">Сезон триває з ${fmt(CONFIG.seasonStart)} до ${fmt(CONFIG.seasonEnd)}. Поки що можна наповнити банк ідей і вішліст.</div>
     ${dogLine(LIPA, 'Ліпа рахує дні й уже обрала місце на дивані')}
   </section>`;
@@ -307,7 +325,7 @@ function huntStrip() {
 }
 function eveningCard(t) {
   const i = evInfo(t);
-  const head = (sub) => `<div class="card-head">${dog(LIPA, 40, '')}<div class="grow"><h2>Вечір</h2><div class="sub">${sub}</div></div><span class="plus light">+${P.evening}</span></div>`;
+  const head = (sub) => `<div class="card-head">${dog(LIPA, 40, '')}<div class="grow"><h2>Вечір${t !== today() ? ' · ' + fmt(t) : ''}</h2><div class="sub">${sub}</div></div><span class="plus light">+${P.evening}</span></div>`;
   if (!i.ready) return `<section class="card red">${head('Ліпа чекає на другого гравця')}<div class="sub">Вечір з’явиться, коли до застосунку приєднається ${CONFIG.names[me.role === 'krys' ? 'krysolda' : 'krys']}.</div></section>`;
   const ev = i.ev;
   if (ev && ev.revealed) {
@@ -337,9 +355,12 @@ function eveningCard(t) {
 
 /* ---------- екран: Вечір ---------- */
 function screenEvening() {
-  const t = today();
+  const t = eveningDay();
   const top = `${backLink('today', 'Сьогодні')}<div><div class="kicker">${fmt(t)} · вечір</div><h1 class="h1-mid">Кіно та вечеря</h1></div>`;
-  if (phase() !== 'season') return `<div class="content sub-screen">${top}${dogLine(LIPA, 'Ліпа чекає на початок сезону')}<div class="muted">Вечори відкриються ${fmt(CONFIG.seasonStart)}.</div></div>`;
+  if (!inSeason(t))
+    return phase() === 'before'
+      ? `<div class="content sub-screen">${top}${dogLine(LIPA, 'Ліпа чекає на початок сезону')}<div class="muted">Вечори відкриються ${fmt(CONFIG.seasonStart)}.</div></div>`
+      : `<div class="content sub-screen">${top}${dogLine(LIPA, 'Ліпа зберегла всі спогади')}<div class="muted">Сезон завершено, вечори вже позаду.</div></div>`;
   const i = evInfo(t);
   if (!i.ready) return `<div class="content sub-screen">${top}${dogLine(LIPA, 'Ліпа чекає на другого гравця')}</div>`;
   const ev = i.ev;
@@ -470,7 +491,7 @@ function feed() {
     const d = choiceOf(e.day, 'dinner');
     const rf = ratingAvg(e.day, 'film');
     const rd = ratingAvg(e.day, 'dinner');
-    const marks = rf || rd ? ` · фільм ${rf ? rf.toFixed(1).replace('.0', '') : '—'} з 5, вечеря ${rd ? rd.toFixed(1).replace('.0', '') : '—'} з 5` : '';
+    const marks = rf || rd ? ` · фільм ${rf ? mark(rf) : '—'} з 5, вечеря ${rd ? mark(rd) : '—'} з 5` : '';
     out.push({ day: e.day, at: e.finished_at || '', title: `${f ? f.value : 'Кіно'} та ${d ? d.value : 'вечеря'}`, sub: `${fmt(e.day)} · вечір${marks}`, pts: P.evening, photo: e.photo_path });
   });
   doneHunts().forEach((h) => {
@@ -485,13 +506,14 @@ function rewardTiles(tot) {
   return TH.map((t) => {
     const r = D.rewards.find((x) => x.threshold === t);
     const open = tot >= t;
+    const next = !open && firstLocked;
     let inner;
     if (open) inner = `<div class="rw-ic">${icon('check', 24, 2.2)}</div><div class="strong">${r ? esc(r.title) : 'Нагороду ще не задано'}</div><div class="sub2">${t} балів · відкрито</div>`;
     else {
       inner = `<div class="hand gold q">?</div><div class="strong">${t} балів</div><div class="sub2">${firstLocked ? `ще ${t - tot}` : 'закрито'}</div>${r ? `<div class="sub2">бачиш лише ти: ${esc(r.title)}</div>` : ''}`;
       firstLocked = false;
     }
-    return `<div class="rw${open ? ' open' : ''}">${inner}</div>`;
+    return `<div class="rw${open ? ' open' : next ? ' next' : ''}">${inner}</div>`;
   }).join('');
 }
 function screenTree() {
@@ -519,6 +541,13 @@ function screenTree() {
 
 /* ---------- екран: Вішліст ---------- */
 const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : '');
+// «site.com/річ» теж приймаємо: дописуємо https://, щоб посилання не губилося мовчки
+const normUrl = (u) => {
+  u = (u || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u.replace(/^http:\/\//i, 'https://').slice(0, 500);
+};
 function screenWish() {
   const tab = partner ? S.wishTab : 'mine';
   const mine = D.wishes.filter((w) => w.owner === me.id);
@@ -542,7 +571,7 @@ function screenWish() {
     card = `<section class="card"><h2>Мій вішліст</h2><div class="sub">Що з цього вже обрано, ти не бачиш.</div>
       <div class="lines">${rows || `<div class="muted pad">Додай перше бажання нижче.</div>`}</div>
       <label class="lbl" for="wish-title">Бажання</label><input class="input" id="wish-title" type="text" maxlength="120" placeholder="Що хочеться отримати">
-      <label class="lbl" for="wish-url">Посилання (необов’язково)</label><input class="input" id="wish-url" type="url" inputmode="url" placeholder="https://">
+      <label class="lbl" for="wish-url">Посилання (необов’язково)</label><input class="input" id="wish-url" type="url" inputmode="url" maxlength="500" placeholder="https://">
       <button class="btn green" data-act="add-wish">Додати бажання</button></section>`;
   }
   return `<div class="content">
@@ -595,7 +624,8 @@ function screenFinal() {
   const st = stats();
   const themes = ['dark', 'red', 'cream', 'dark', 'red', 'cream', 'dark', 'dark'];
   const i = Math.max(0, Math.min(themes.length - 1, S.finalIdx));
-  const rate = (r) => (r && r.r ? `${r.r.toFixed(1).replace('.0', '')} з 5` : 'без оцінки');
+  BAR = { dark: '#12352a', red: '#8e1f24', cream: '#f6efe0' }[themes[i]];
+  const rate = (r) => (r && r.r ? `${mark(r.r)} з 5` : 'без оцінки');
   const giftTiles = st.gifts.length
     ? st.gifts.map((g) => (photo(g.photo_path) ? `<img class="gt" src="${esc(photo(g.photo_path))}" alt="${esc(g.title || 'Сюрприз')}">` : `<div class="gt">${esc(g.title || 'Сюрприз')}</div>`)).join('')
     : '';
@@ -708,12 +738,15 @@ let lastView = '';
 function render() {
   let html;
   let view;
+  BAR = '#12352a';
   if (!S.authed) {
     view = 'login';
     html = screenLogin();
   } else if (!D) {
     view = 'loading';
-    html = `<div class="content login"><div class="muted">Завантаження…</div></div>`;
+    html = S.loadErr
+      ? `<div class="content login"><div class="muted">Не вдалося завантажити дані. Перевір інтернет.</div><button class="btn cream" data-act="retry">Спробувати ще раз</button><button class="btn ghost" data-act="sign-out">Вийти з акаунта</button></div>`
+      : `<div class="content login"><div class="muted">Завантаження…</div></div>`;
   } else if (!me) {
     view = 'role';
     html = screenRole();
@@ -731,6 +764,8 @@ function render() {
   if (keep) restoreInputs(keep);
   window.scrollTo(0, same ? y : 0);
   lastView = view;
+  document.documentElement.style.setProperty('--bar', BAR);
+  document.body.style.background = BAR;
 }
 function fail(e) {
   console.error(e);
@@ -750,31 +785,69 @@ function notify(text) {
     render();
   }, 3000);
 }
+const typing = () => {
+  const a = document.activeElement;
+  return !!(a && $app.contains(a) && a.tagName === 'INPUT' && a.type !== 'file');
+};
+async function load() {
+  const d = await api.loadAll();
+  const paths = [];
+  d.evenings.forEach((e) => e.photo_path && paths.push(e.photo_path));
+  d.gifts.forEach((g) => g.photo_path && paths.push(g.photo_path));
+  // підписані посилання на фото живуть годину, тому оновлюємо їх заздалегідь
+  const now = Date.now();
+  const need = paths.filter((p) => !S.urls[p] || now - (S.urlAt[p] || 0) > 45 * 60000);
+  if (need.length) {
+    const map = await api.photoUrls(need);
+    Object.keys(map).forEach((k) => {
+      S.urls[k] = map[k];
+      S.urlAt[k] = now;
+    });
+  }
+  D = d;
+  me = D.profiles.find((p) => p.id === D.uid) || null;
+  partner = me ? D.profiles.find((p) => p.id !== me.id) || null : null;
+  S.loadErr = false;
+}
 let loading = null;
-async function refresh() {
-  if (loading) return loading;
-  loading = (async () => {
-    try {
-      const d = await api.loadAll();
-      const paths = [];
-      d.evenings.forEach((e) => e.photo_path && paths.push(e.photo_path));
-      d.gifts.forEach((g) => g.photo_path && paths.push(g.photo_path));
-      const need = paths.filter((p) => !S.urls[p]);
-      if (need.length) Object.assign(S.urls, await api.photoUrls(need));
-      D = d;
-      me = D.profiles.find((p) => p.id === D.uid) || null;
-      partner = me ? D.profiles.find((p) => p.id !== me.id) || null : null;
-    } finally {
-      loading = null;
-    }
-    render();
-  })();
-  return loading;
+// background = true: тихе оновлення (таймер, зміни з іншого телефона). Воно не перемальовує екран, поки людина друкує.
+async function refresh(background) {
+  if (loading) {
+    await loading.catch(() => {});
+    if (background) return;
+  }
+  loading = load();
+  try {
+    await loading;
+  } finally {
+    loading = null;
+  }
+  if (background && (typing() || busy)) {
+    S.stale = true;
+    return;
+  }
+  S.stale = false;
+  render();
+}
+async function loadFailed() {
+  const u = await api.user().catch(() => null);
+  if (!u) {
+    S.authed = false;
+    D = null;
+    me = null;
+  } else if (!D) S.loadErr = true;
+  render();
+}
+let live = false;
+function startLive() {
+  if (live) return;
+  live = true;
+  api.subscribe(softRefresh);
 }
 let rt = null;
 const softRefresh = () => {
   clearTimeout(rt);
-  rt = setTimeout(() => S.authed && refresh().catch(() => {}), 400);
+  rt = setTimeout(() => S.authed && refresh(true).catch(loadFailed), 400);
 };
 
 /* ---------- фото ---------- */
@@ -797,23 +870,38 @@ async function compress(file) {
   c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('no blob'))), 'image/jpeg', 0.8));
 }
+let uploading = false;
 async function onFile(input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  if (uploading) return;
+  uploading = true;
+  S.note = 'Фото завантажується…';
+  clearTimeout(notify.t);
+  render();
   try {
     const blob = await compress(file);
+    let old = null;
     if (input.dataset.file === 'evening') {
-      const path = await api.uploadPhoto(blob, 'evening-' + input.dataset.id);
-      await api.setEveningPhoto(input.dataset.id, path);
+      const day = input.dataset.id;
+      old = (D.evenings.find((e) => e.day === day) || {}).photo_path || null;
+      const path = await api.uploadPhoto(blob, 'evening-' + day);
+      await api.setEveningPhoto(day, path);
     } else {
       const id = Number(input.dataset.id);
       const el = document.getElementById('gift-title-' + id);
+      old = (giftOf(id, me.id) || {}).photo_path || null;
       const path = await api.uploadPhoto(blob, `gift-${id}-${me.role}`);
       await api.saveGift(id, { photo_path: path, title: el ? el.value.trim() || null : (giftOf(id, me.id) || {}).title || null });
     }
+    if (old) api.removePhotos([old]).catch(() => {});
+    S.note = '';
     await refresh();
   } catch (e) {
+    S.note = '';
     fail(e);
+  } finally {
+    uploading = false;
   }
 }
 
@@ -854,7 +942,7 @@ const actions = {
   'save-choice': async () => {
     const v = val('choice');
     if (!v) return;
-    const t = today();
+    const t = eveningDay();
     const i = evInfo(t);
     await api.ensureEvening(t, i.filmBy, i.dinnerBy);
     await api.saveChoice(t, i.myKind, v);
@@ -864,9 +952,9 @@ const actions = {
     S.editChoice = true;
     render();
   },
-  reveal: () => api.reveal(today()),
-  rate: (d) => api.rate(today(), { [d.kind]: Number(d.n) }),
-  'finish-evening': () => api.finishEvening(today()),
+  reveal: () => api.reveal(eveningDay()),
+  rate: (d) => api.rate(eveningDay(), { [d.kind]: Number(d.n) }),
+  'finish-evening': () => api.finishEvening(eveningDay()),
   'hunt-start': (d) => api.startHunt(Number(d.id), today()),
   'hunt-swap': (d) => api.setHuntState(Number(d.id), 'swap'),
   'hunt-cancel': (d) => api.cancelHunt(Number(d.id)),
@@ -891,7 +979,7 @@ const actions = {
   'add-wish': async () => {
     const t = val('wish-title');
     if (!t) return;
-    await api.addWish(t, safeUrl(val('wish-url')));
+    await api.addWish(t, normUrl(val('wish-url')));
     document.getElementById('wish-title').value = '';
     document.getElementById('wish-url').value = '';
   },
@@ -940,6 +1028,11 @@ const actions = {
     notify('Записи сезону очищено');
   },
   'claim-role': (d) => api.claimRole(d.role),
+  retry: () => {
+    S.loadErr = false;
+    render();
+    refresh().catch(loadFailed);
+  },
   'invite-ok': () => {
     ls.set('ns-invited', '1');
     render();
@@ -953,7 +1046,7 @@ const actions = {
     render();
   },
 };
-const LOCAL = new Set(['open-ideas', 'close-sheet', 'edit-choice', 'edit-gift', 'wish-tab', 'final-prev', 'final-next', 'save-test-day', 'clear-test-day', 'reset-ask', 'reset-no', 'invite-ok', 'sign-out']);
+const LOCAL = new Set(['retry', 'open-ideas', 'close-sheet', 'edit-choice', 'edit-gift', 'wish-tab', 'final-prev', 'final-next', 'save-test-day', 'clear-test-day', 'reset-ask', 'reset-no', 'invite-ok', 'sign-out']);
 let busy = false;
 $app.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
@@ -988,13 +1081,34 @@ $app.addEventListener('submit', async (e) => {
   S.loginErr = '';
   try {
     await api.signIn(val('email'), document.getElementById('password').value);
-    S.authed = true;
-    render();
-    await refresh();
   } catch (err) {
     S.loginErr = 'Не вдалося увійти. Перевір пошту й пароль.';
     render();
+    return;
   }
+  S.authed = true;
+  S.loadErr = false;
+  render();
+  startLive();
+  refresh().catch(loadFailed);
+});
+// Enter у полі спрацьовує як головна кнопка цієї картки
+$app.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.matches('input') || e.target.closest('form')) return;
+  const box = e.target.closest('.card, .sheet');
+  const btn = box && box.querySelector('button.btn.green[data-act]');
+  if (!btn) return;
+  e.preventDefault();
+  btn.click();
+});
+// відкладене оновлення екрана, коли людина закінчила друкувати
+$app.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (S.stale && !typing() && !busy) {
+      S.stale = false;
+      render();
+    }
+  }, 400);
 });
 const ROUTES = ['today', 'evening', 'hunt', 'tree', 'wish', 'final', 'settings'];
 function onHash() {
@@ -1020,18 +1134,17 @@ document.addEventListener('visibilitychange', () => {
     const r = location.hash.replace('#', '');
     S.route = ROUTES.includes(r) ? r : 'today';
     render();
+    api.onSignedOut(() => {
+      S.authed = false;
+      D = null;
+      me = null;
+      render();
+    });
+    setInterval(softRefresh, 60000);
+    window.addEventListener('online', softRefresh);
     if (u) {
-      await refresh();
-      api.subscribe(softRefresh);
-      setInterval(softRefresh, 60000);
-    } else {
-      const wait = setInterval(() => {
-        if (S.authed) {
-          clearInterval(wait);
-          api.subscribe(softRefresh);
-          setInterval(softRefresh, 60000);
-        }
-      }, 1000);
+      startLive();
+      refresh().catch(loadFailed);
     }
   } catch (e) {
     console.error(e);

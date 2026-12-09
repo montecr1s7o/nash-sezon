@@ -19,6 +19,8 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--green); color: var(--text); font-family: 'Manrope', system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
+/* смужка під годинником і батареєю, щоб текст не просвічував під ними під час прокрутки */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bar, #12352a); z-index: 30; }
 #app { max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 button, input { font-family: inherit; }
 button { cursor: pointer; }
@@ -151,7 +153,8 @@ h2 { font-size: 32px; line-height: 1; }
 .rw.open { border-color: var(--gold); }
 .rw-ic { color: var(--gold); }
 .rws .rw:not(.open) .q { color: var(--muted); }
-.rws .rw:not(.open):first-of-type .q, .rw.next .q { color: var(--gold); }
+.rws .rw.next .q { color: var(--gold); }
+.rws .rw.next { border-color: #6f9482; }
 
 .seg { display: flex; gap: 4px; background: var(--green-deep); border-radius: 14px; padding: 4px; }
 .seg button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 700; background: transparent; color: var(--muted); }

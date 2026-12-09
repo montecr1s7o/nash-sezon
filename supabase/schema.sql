@@ -204,9 +204,10 @@ revoke insert, update, delete on public.profiles from authenticated;
 grant execute on function public.is_member(), public.is_krys(), public.claim_role(text), public.season_points(), public.reset_season() to authenticated;
 
 -- ---------- оновлення наживо ----------
+-- wish_claims сюди не входить навмисно: подія про видалення позначки дійшла б і до власника бажання.
 alter publication supabase_realtime add table
   public.profiles, public.ideas, public.day_items, public.evenings, public.evening_choices, public.evening_ratings,
-  public.hunts, public.hunt_gifts, public.wishes, public.wish_claims, public.rewards;
+  public.hunts, public.hunt_gifts, public.wishes, public.rewards;
 
 -- ---------- фото ----------
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false) on conflict (id) do nothing;
