@@ -116,7 +116,8 @@ h2 { font-size: 32px; line-height: 1; }
 .btn.outline-red { background: transparent; border: 1.5px solid var(--red); color: var(--red); }
 .btn.red { background: var(--red); color: #fbf3e6; }
 .btn.ghost { background: none; color: var(--muted); font-size: 14px; font-weight: 600; min-height: 44px; }
-.lbl { font-size: 14px; font-weight: 600; }
+.lbl { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grey); margin-top: 6px; }
+.lines + .lbl { margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--cream-line); }
 .input { height: 48px; border-radius: 12px; border: 1.5px solid var(--grey); background: #fffdf8; color: var(--ink); padding: 0 14px; font-size: 16px; width: 100%; }
 .err { color: var(--red); font-size: 14px; font-weight: 600; }
 
